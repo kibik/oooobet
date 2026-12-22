@@ -169,14 +169,14 @@ export interface WrappedFacts {
   feeder: (Person & { orders: number }) | null;
   /** One award each, so the same person does not sweep the board */
   nominations: Nomination[];
-  /** Not the pair that met most often, but the pair that split up least */
+  /** Two people who kept ordering the very same dish */
   duo: {
     a: Person;
     b: Person;
+    /** Lunches they were both at */
     orders: number;
-    /** Lunches where at least one of them was there */
-    union: number;
-    share: number;
+    /** Times they picked the same dish in the same order */
+    sameDish: number;
   } | null;
   dubai: { since: Date; orders: number; dishes: number; dirhams: number } | null;
 }
@@ -253,7 +253,10 @@ export function buildWrapped(
   const readyMinutes = new Map<string, { person: Person; total: number; n: number }>();
   const nudges = new Map<string, { person: Person; nudges: number }>();
   const payMinutes = new Map<string, { person: Person; total: number; n: number }>();
-  const pairs = new Map<string, { a: Person; b: Person; orders: number }>();
+  const pairs = new Map<
+    string,
+    { a: Person; b: Person; orders: number; sameDish: number }
+  >();
 
   const byCurrency = new Map<
     string,
@@ -339,6 +342,7 @@ export function buildWrapped(
 
     // Dishes, and what each person spent in this order
     const spentHere = new Map<string, { person: Person; amount: number }>();
+    const chosenHere = new Map<string, Set<string>>();
     for (const item of session.items) {
       const person = personOf(item.user);
       everyone.set(person.id, person);
@@ -399,6 +403,9 @@ export function buildWrapped(
       const row = spentHere.get(person.id) ?? { person, amount: 0 };
       row.amount += spent;
       spentHere.set(person.id, row);
+      let chosen = chosenHere.get(person.id);
+      if (!chosen) chosenHere.set(person.id, (chosen = new Set()));
+      chosen.add(item.dishName);
     }
 
     // Everyone's bill in this order, and the order's own total
@@ -453,8 +460,15 @@ export function buildWrapped(
           a: spentHere.get(ids[i])!.person,
           b: spentHere.get(ids[j])!.person,
           orders: 0,
+          sameDish: 0,
         };
         pair.orders++;
+        // Ordering the very same thing, in the same order, on the same day
+        const mine = chosenHere.get(ids[i]);
+        const theirs = chosenHere.get(ids[j]);
+        if (mine && theirs) {
+          for (const dish of mine) if (theirs.has(dish)) pair.sameDish++;
+        }
         pairs.set(key, pair);
       }
     }
@@ -594,27 +608,21 @@ export function buildWrapped(
     .filter((r) => r.orders >= regular && r.spent > 0)
     .sort((a, b) => a.perOrder - b.perOrder)[0];
 
+  const biggestEater =
+    [...eaterRows].sort((a, b) => b.dishes - a.dishes)[0]?.id ?? "";
+
   const feederRow = top([...paidFor.values()], (r) => r.orders);
-  // The pair of the year is the one that hardly ever ate apart, not simply
-  // the two who ate the most: a plain count of lunches together always lands
-  // on whoever is at every lunch anyway, paired with the runner-up.
+  // The pair of the year is about taste, not attendance: how often two people
+  // picked the very same dish out of the same menu. Counting lunches together
+  // instead would always name whoever is at every lunch, paired with the
+  // runner-up — and that person already has a screen of their own.
   const duoRow = (() => {
-    const enough = Math.max(5, Math.round(sessions.length * 0.1));
-    const scored = [...pairs.values()].map((pair) => {
-      const a = eaters.get(pair.a.id)?.orders.size ?? 0;
-      const b = eaters.get(pair.b.id)?.orders.size ?? 0;
-      const union = a + b - pair.orders;
-      return {
-        ...pair,
-        union,
-        share: union > 0 ? pair.orders / union : 0,
-      };
-    });
-    const solid = scored.filter((pair) => pair.orders >= enough);
-    return (
-      (solid.length ? solid : scored).sort((x, y) => y.share - x.share)[0] ??
-      null
+    const ranked = [...pairs.values()].sort((x, y) => y.sameDish - x.sameDish);
+    const withoutTheRegular = ranked.filter(
+      (pair) => pair.a.id !== biggestEater && pair.b.id !== biggestEater
     );
+    const best = withoutTheRegular[0] ?? ranked[0];
+    return best && best.sameDish >= 3 ? best : null;
   })();
 
   // Every award has its own ranking; the winner of one steps aside in the
