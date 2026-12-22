@@ -8,7 +8,7 @@
  */
 
 /** Anything Prisma or an API may hand us for an amount. */
-type MoneyLike = { toString(): string } | number | string | null | undefined;
+export type MoneyLike = { toString(): string } | number | string | null | undefined;
 
 export function money(value: MoneyLike): number {
   if (value === null || value === undefined) return 0;

@@ -209,3 +209,302 @@
     animation: none;
   }
 }
+
+/* ===== Итоги года (/itogi2026) =====
+   A story told one screen at a time: the product's own palette and type,
+   scaled up. Every motion here is decoration, so it all stops under
+   prefers-reduced-motion and the figures stay put. */
+
+.itg-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #0b0b14;
+}
+
+.itg-scroller {
+  height: 100%;
+  overflow-y: scroll;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+.itg-scroller::-webkit-scrollbar { display: none; }
+
+.itg-slide {
+  position: relative;
+  height: 100dvh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4.5rem 1.5rem 3.5rem;
+  overflow: hidden;
+}
+
+/* The tint behind each screen drifts slowly, like the app's own background */
+.itg-slide::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(ellipse at 25% 15%, var(--itg-a) 0%, transparent 55%),
+    radial-gradient(ellipse at 75% 85%, var(--itg-b) 0%, transparent 55%);
+  animation: itg-drift 18s ease-in-out infinite alternate;
+}
+
+@keyframes itg-drift {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(0, -3%, 0) scale(1.08); }
+}
+
+.itg-inner {
+  position: relative;
+  width: 100%;
+  max-width: 32rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+}
+
+/* Screen tints, all from the logo's own gradient */
+.itg-tone-hero    { --itg-a: rgba(124, 58, 237, 0.55); --itg-b: rgba(59, 130, 246, 0.45); }
+.itg-tone-orders  { --itg-a: rgba(59, 130, 246, 0.50); --itg-b: rgba(6, 182, 212, 0.40); }
+.itg-tone-rhythm  { --itg-a: rgba(6, 182, 212, 0.45);  --itg-b: rgba(124, 58, 237, 0.40); }
+.itg-tone-dishes  { --itg-a: rgba(236, 72, 153, 0.45); --itg-b: rgba(124, 58, 237, 0.45); }
+.itg-tone-dish    { --itg-a: rgba(245, 158, 11, 0.45); --itg-b: rgba(236, 72, 153, 0.40); }
+.itg-tone-chart   { --itg-a: rgba(124, 58, 237, 0.45); --itg-b: rgba(236, 72, 153, 0.35); }
+.itg-tone-pricey  { --itg-a: rgba(245, 158, 11, 0.50); --itg-b: rgba(239, 68, 68, 0.35); }
+.itg-tone-places  { --itg-a: rgba(16, 185, 129, 0.40); --itg-b: rgba(59, 130, 246, 0.40); }
+.itg-tone-money   { --itg-a: rgba(16, 185, 129, 0.45); --itg-b: rgba(6, 182, 212, 0.40); }
+.itg-tone-fees    { --itg-a: rgba(239, 68, 68, 0.40);  --itg-b: rgba(124, 58, 237, 0.40); }
+.itg-tone-bill    { --itg-a: rgba(59, 130, 246, 0.45); --itg-b: rgba(236, 72, 153, 0.35); }
+.itg-tone-people  { --itg-a: rgba(124, 58, 237, 0.50); --itg-b: rgba(6, 182, 212, 0.35); }
+.itg-tone-feeder  { --itg-a: rgba(236, 72, 153, 0.50); --itg-b: rgba(245, 158, 11, 0.35); }
+.itg-tone-heroes  { --itg-a: rgba(59, 130, 246, 0.45); --itg-b: rgba(124, 58, 237, 0.45); }
+.itg-tone-duo     { --itg-a: rgba(236, 72, 153, 0.45); --itg-b: rgba(59, 130, 246, 0.45); }
+.itg-tone-dubai   { --itg-a: rgba(245, 158, 11, 0.45); --itg-b: rgba(16, 185, 129, 0.35); }
+.itg-tone-finale  { --itg-a: rgba(124, 58, 237, 0.55); --itg-b: rgba(236, 72, 153, 0.45); }
+
+/* Content arrives a beat after its screen does */
+.itg-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--d, 0ms);
+  width: 100%;
+}
+.itg-slide[data-active="true"] .itg-reveal {
+  opacity: 1;
+  transform: none;
+}
+
+.itg-kicker {
+  font-size: 0.8rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.itg-title {
+  font-size: clamp(2.6rem, 13vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+/* The figure each screen is built around */
+.itg-number {
+  font-size: clamp(3.4rem, 19vw, 7rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin: 0.4rem 0;
+  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.25);
+  /* A sum never breaks across lines; it shrinks to fit instead */
+  white-space: nowrap;
+}
+.itg-number[data-size="sm"] { font-size: clamp(2.4rem, 12vw, 5rem); }
+.itg-number[data-size="xs"] { font-size: clamp(1.9rem, 9vw, 3.8rem); }
+
+.itg-suffix {
+  font-size: 0.32em;
+  font-weight: 600;
+  letter-spacing: 0;
+  margin-left: 0.35em;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.itg-headline {
+  font-size: clamp(1.5rem, 6.5vw, 2.4rem);
+  font-weight: 700;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.itg-lead {
+  font-size: clamp(1.05rem, 4.2vw, 1.35rem);
+  opacity: 0.92;
+  text-wrap: balance;
+}
+
+.itg-note {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  opacity: 0.85;
+  max-width: 26rem;
+  margin: 0.75rem auto 0;
+  text-wrap: pretty;
+}
+
+.itg-person {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  text-align: left;
+}
+
+.itg-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.85rem 1rem;
+  margin-top: 0.6rem;
+  border-radius: var(--radius-xl);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.itg-fact-value { font-size: 1.45rem; font-weight: 700; }
+.itg-fact-label { font-size: 0.9rem; opacity: 0.85; }
+
+.itg-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-xl);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  text-align: left;
+}
+
+.itg-portrait { display: flex; justify-content: center; margin: 0.5rem 0; }
+.itg-duo { gap: 0.75rem; }
+.itg-duo :last-child { margin-left: -2rem; }
+
+/* Ranked bars */
+.itg-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.itg-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  width: 0;
+  transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.itg-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.itg-summary > div {
+  padding: 0.85rem 0.5rem;
+  border-radius: var(--radius-xl);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.itg-summary b { display: block; font-size: 1.3rem; }
+.itg-summary span { font-size: 0.8rem; opacity: 0.8; }
+
+.itg-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+}
+.itg-button {
+  display: block;
+  padding: 0.7rem 1.2rem;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.itg-button-ghost {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* Story progress, one segment per screen */
+.itg-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  gap: 3px;
+  padding: 0.75rem 0.75rem 0;
+}
+.itg-progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.4s ease;
+}
+.itg-progress span[data-done="true"] { background: rgba(255, 255, 255, 0.95); }
+
+/* Tap halves, the way stories work on a phone */
+.itg-tap {
+  position: absolute;
+  top: 3rem;
+  bottom: 0;
+  width: 40%;
+  z-index: 2;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.itg-tap-back { left: 0; }
+.itg-tap-next { right: 0; }
+
+.itg-hint {
+  margin-top: 2rem;
+  font-size: 0.85rem;
+  opacity: 0.75;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+.itg-chevron {
+  display: block;
+  font-size: 1.4rem;
+  animation: itg-bounce 1.8s ease-in-out infinite;
+}
+@keyframes itg-bounce {
+  0%, 100% { transform: translateY(0); opacity: 0.6; }
+  50%      { transform: translateY(6px); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .itg-slide::before,
+  .itg-chevron { animation: none; }
+  .itg-reveal { opacity: 1; transform: none; transition: none; }
+  .itg-fill { transition: none; }
+  .itg-scroller { scroll-behavior: auto; }
+}

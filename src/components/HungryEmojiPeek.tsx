@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 const EMOJIS = ["🤤", "🍕", "🍔", "🌮", "🍟", "🥡"];
 const INTERVAL_MS = 10_000;
 const VISIBLE_MS = 3_000;
 
 export default function HungryEmojiPeek() {
+  // The year in review has motion of its own, and a 7rem emoji lands right on
+  // top of its numbers.
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   const [emoji, setEmoji] = useState("");
   const [side, setSide] = useState<"left" | "right">("right");
@@ -29,6 +33,8 @@ export default function HungryEmojiPeek() {
       window.clearInterval(id);
     };
   }, []);
+
+  if (pathname?.startsWith("/itogi")) return null;
 
   const topStyle = { top: `${topPercent}%` };
   const emojiEl = (

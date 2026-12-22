@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { parseSlug } from "@/lib/yandex-eda";
 import { initial } from "@/lib/utils";
-import { money, roundMoney, formatMoney } from "@/lib/money";
+import { money, roundMoney, roundIn, formatMoney } from "@/lib/money";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -196,6 +196,12 @@ export default async function HistoryPage() {
           <p className="text-muted-foreground text-sm">
             История всех заказов — {sessions.length}
           </p>
+          <Link
+            href="/itogi2026"
+            className="inline-block text-sm font-medium logo-gradient"
+          >
+            Итоги 2026 — год обедов в{" "}цифрах →
+          </Link>
           <Separator />
         </div>
 
@@ -234,7 +240,10 @@ export default async function HistoryPage() {
                 <div>
                   <div className="text-xs text-muted-foreground">Средний чек</div>
                   <div className="text-xl font-semibold tabular-nums leading-tight">
-                    {formatMoney(stat.food / Math.max(1, stat.dishes), stat.currency)}
+                    {formatMoney(
+                      roundIn(stat.food / Math.max(1, stat.dishes), stat.currency),
+                      stat.currency
+                    )}
                   </div>
                 </div>
               </div>
@@ -254,7 +263,7 @@ export default async function HistoryPage() {
                   <div
                     key={r.userId}
                     className="space-y-1.5"
-                    title={`${r.name}: ${r.dishes} ${pluralizeDishes(r.dishes)} в ${r.orders} ${pluralizeOrders(r.orders)}, в среднем ${formatMoney(r.spent / r.dishes, stat.currency)} за блюдо`}
+                    title={`${r.name}: ${r.dishes} ${pluralizeDishes(r.dishes)} в ${r.orders} ${pluralizeOrders(r.orders)}, в среднем ${formatMoney(roundIn(r.spent / r.dishes, stat.currency), stat.currency)} за блюдо`}
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2 min-w-0">

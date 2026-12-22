@@ -107,6 +107,9 @@ export default function HomePage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
+              <Link href="/itogi2026" className="block">
+                <Button className="w-full">Итоги 2026 🎬</Button>
+              </Link>
               <div className="flex gap-3">
                 <Link href="/profile" className="flex-1">
                   <Button variant="outline" className="w-full">
