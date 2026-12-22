@@ -1073,7 +1073,7 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
         render: (on) => (
           <>
             <Line delay={0}>
-              <p className="itg-lead">{nb("Обеденная пара года")}</p>
+              <p className="itg-lead">{nb("Неразлучная пара года")}</p>
             </Line>
             <Line delay={250}>
               <div className="itg-portrait itg-duo">
@@ -1087,7 +1087,23 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
                 {duo.b.name}
               </div>
             </Line>
-            <Big value={duo.orders} active={on} suffix=" обедов вместе" />
+            <Big
+              value={duo.orders}
+              active={on}
+              suffix={`\u00A0${plural(
+                duo.orders,
+                "обед вместе",
+                "обеда вместе",
+                "обедов вместе"
+              )}`}
+            />
+            <Line delay={650} className="itg-note">
+              {nb(
+                `Это ${Math.round(
+                  duo.share * 100
+                )}% всех обедов, где был хоть кто-то из них: порознь ели редко.`
+              )}
+            </Line>
           </>
         ),
       });

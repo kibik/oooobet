@@ -169,7 +169,15 @@ export interface WrappedFacts {
   feeder: (Person & { orders: number }) | null;
   /** One award each, so the same person does not sweep the board */
   nominations: Nomination[];
-  duo: { a: Person; b: Person; orders: number } | null;
+  /** Not the pair that met most often, but the pair that split up least */
+  duo: {
+    a: Person;
+    b: Person;
+    orders: number;
+    /** Lunches where at least one of them was there */
+    union: number;
+    share: number;
+  } | null;
   dubai: { since: Date; orders: number; dishes: number; dirhams: number } | null;
 }
 
@@ -587,7 +595,27 @@ export function buildWrapped(
     .sort((a, b) => a.perOrder - b.perOrder)[0];
 
   const feederRow = top([...paidFor.values()], (r) => r.orders);
-  const duoRow = top([...pairs.values()], (p) => p.orders);
+  // The pair of the year is the one that hardly ever ate apart, not simply
+  // the two who ate the most: a plain count of lunches together always lands
+  // on whoever is at every lunch anyway, paired with the runner-up.
+  const duoRow = (() => {
+    const enough = Math.max(5, Math.round(sessions.length * 0.1));
+    const scored = [...pairs.values()].map((pair) => {
+      const a = eaters.get(pair.a.id)?.orders.size ?? 0;
+      const b = eaters.get(pair.b.id)?.orders.size ?? 0;
+      const union = a + b - pair.orders;
+      return {
+        ...pair,
+        union,
+        share: union > 0 ? pair.orders / union : 0,
+      };
+    });
+    const solid = scored.filter((pair) => pair.orders >= enough);
+    return (
+      (solid.length ? solid : scored).sort((x, y) => y.share - x.share)[0] ??
+      null
+    );
+  })();
 
   // Every award has its own ranking; the winner of one steps aside in the
   // rest, so six awards find six people whenever there are six to find.
