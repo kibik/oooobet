@@ -492,7 +492,8 @@
 /* The opening reel: every dish of the year, faster and faster */
 .itg-reel {
   position: relative;
-  width: min(72vw, 16.5rem);
+  /* As wide as a phone allows, as tall as a laptop screen allows */
+  width: min(72vw, 40vh, 22rem);
   aspect-ratio: 1;
   margin: 0.5rem auto;
 }
@@ -571,7 +572,7 @@
 
 /* The dish of the year, as it looked in the menu */
 .itg-dish-photo {
-  width: min(50vw, 11rem);
+  width: min(50vw, 26vh, 14rem);
   aspect-ratio: 1;
   object-fit: cover;
   border-radius: 1.25rem;
