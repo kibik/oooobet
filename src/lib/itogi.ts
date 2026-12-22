@@ -550,7 +550,12 @@ export function buildWrapped(
         ? b.bills.reduce((s, x) => s + x.amount, 0) / b.bills.length
         : 0,
       biggestBill: top(b.bills, (x) => x.amount),
-      biggestOrder: top(b.orderTotals, (x) => x.amount),
+      // A lunch for the team, not an early order one person typed in alone
+      biggestOrder:
+        top(
+          b.orderTotals.filter((x) => x.people >= 3),
+          (x) => x.amount
+        ) ?? top(b.orderTotals, (x) => x.amount),
     }))
     .sort((a, b) => b.orders - a.orders);
 
