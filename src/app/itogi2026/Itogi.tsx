@@ -64,6 +64,13 @@ const dateLabel = (date: Date) =>
     new Date(date)
   );
 
+/**
+ * The first name to put on a cover. Telegram names often open with an emoji
+ * or a sticker, which is no name at all, so the first word with letters wins.
+ */
+const firstName = (name: string) =>
+  name.split(/\s+/).find((word) => /\p{L}/u.test(word)) ?? name;
+
 /** Place names as they were parsed, with a capital letter of their own. */
 const capitalize = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
@@ -256,9 +263,7 @@ function Reel({ cards, active }: { cards: ReelCard[]; active: boolean }) {
             <div className="itg-reel-face">
               <Avatar person={card.person} size={28} />
               {/* A first name is all there is time to read at this speed */}
-              <span className="itg-reel-name">
-                {card.person.name.split(" ")[0]}
-              </span>
+              <span className="itg-reel-name">{firstName(card.person.name)}</span>
             </div>
             <div className="itg-reel-dish">{card.dish}</div>
           </div>
