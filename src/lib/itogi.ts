@@ -266,8 +266,8 @@ export function buildWrapped(
         place: string | null;
         people: number;
       }>;
-      /** This order's bill per head, kept in the order the year happened */
-      perHead: Array<{ amount: number; date: Date }>;
+      /** What a dish cost in this order, kept in the order the year happened */
+      dishPrices: Array<{ total: number; count: number; date: Date }>;
     }
   >();
 
@@ -315,7 +315,7 @@ export function buildWrapped(
         saved: 0,
         bills: [],
         orderTotals: [],
-        perHead: [],
+        dishPrices: [],
       };
       byCurrency.set(currency, bucket);
     }
@@ -414,8 +414,14 @@ export function buildWrapped(
         place,
         people: heads,
       });
-      bucket.perHead.push({
-        amount: orderTotal / heads,
+    }
+    if (session.items.length > 0) {
+      bucket.dishPrices.push({
+        total: session.items.reduce(
+          (sum, item) => sum + money(item.price) * discountMult,
+          0
+        ),
+        count: session.items.length,
         date: session.createdAt,
       });
     }
@@ -501,17 +507,22 @@ export function buildWrapped(
   // The first five orders of the year against the last five, in the currency
   // most of them were paid in. Five, because a single cheap Tuesday would
   // otherwise pass for a trend.
+  //
+  // The measure is the price of one dish, not of one person's bill: in the
+  // earliest orders one person typed in the whole office basket, so a bill
+  // per head there says more about who was at the keyboard than about prices.
   const SAMPLE = 5;
   const mainBucket = [...byCurrency.entries()].sort(
     (a, b) => b[1].orders - a[1].orders
   )[0];
   let inflation: WrappedFacts["inflation"] = null;
-  if (mainBucket && mainBucket[1].perHead.length >= SAMPLE * 2) {
-    const rows = [...mainBucket[1].perHead].sort(
+  if (mainBucket && mainBucket[1].dishPrices.length >= SAMPLE * 2) {
+    const rows = [...mainBucket[1].dishPrices].sort(
       (a, b) => a.date.getTime() - b.date.getTime()
     );
     const mean = (xs: typeof rows) =>
-      xs.reduce((sum, x) => sum + x.amount, 0) / xs.length;
+      xs.reduce((sum, x) => sum + x.total, 0) /
+      xs.reduce((sum, x) => sum + x.count, 0);
     const head = rows.slice(0, SAMPLE);
     const tail = rows.slice(-SAMPLE);
     const first = mean(head);

@@ -815,10 +815,10 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
               <Big value={Math.abs(inf.percent)} active={on} suffix="%" />
               <Line delay={500} className="itg-note">
                 {nb(
-                  `Средний чек первых ${inf.sample} заказов года — ${fmt(
+                  `Блюдо в первых ${inf.sample} заказах года стоило ${fmt(
                     inf.first,
                     inf.currency
-                  )}, последних ${inf.sample} — ${fmt(
+                  )}, в последних ${inf.sample} — ${fmt(
                     inf.last,
                     inf.currency
                   )}. С ${dateLabel(inf.fromDate)} по ${dateLabel(inf.toDate)}.`
@@ -831,7 +831,7 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
 
       if (facts.thrifty) {
         const thrifty = facts.thrifty;
-        const bill = main.biggestBill;
+        const bill = main.biggestOrder;
         list.push({
           tone: "thrifty",
           render: (on) => (
@@ -865,10 +865,15 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
                   <>
                     {" "}
                     {nb(
-                      `Рекорд в другую сторону — ${fmt(
+                      `Рекорд в другую сторону — самый дорогой обед года: ${fmt(
                         bill.amount,
                         main.currency
-                      )} за один обед ${dateLabel(bill.date)}.`
+                      )} на ${bill.people} ${plural(
+                        bill.people,
+                        "человека",
+                        "человека",
+                        "человек"
+                      )}, ${dateLabel(bill.date)}.`
                     )}
                   </>
                 )}
