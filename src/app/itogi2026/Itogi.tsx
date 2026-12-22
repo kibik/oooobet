@@ -10,23 +10,51 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { formatMoney, roundIn } from "@/lib/money";
-import type { NominationKey, Person, WrappedFacts } from "@/lib/itogi";
+import type { NominationKey, Person, ReelCard, WrappedFacts } from "@/lib/itogi";
 import { initial } from "@/lib/utils";
 
 const MONTHS = [
   "январь", "февраль", "март", "апрель", "май", "июнь",
   "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
 ];
+/** What each month looks like out of the office window */
+const MONTH_ICONS = ["❄️", "🌨️", "🌱", "🌦️", "🌷", "☀️", "🏖️", "🍂", "🍁", "🌧️", "🧥", "🎄"];
 const WEEKDAYS = [
   "воскресеньям", "понедельникам", "вторникам", "средам",
   "четвергам", "пятницам", "субботам",
 ];
+const WEEK_SHORT = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+const ORDINALS = [
+  "", "первый", "второй", "третий", "четвёртый", "пятый",
+  "шестой", "седьмой", "восьмой", "девятый", "десятый",
+];
+/** A clock face for the hour of the deadline */
+const CLOCKS = ["🕛", "🕐", "🕑", "🕒", "🕓", "🕔", "🕕", "🕖", "🕗", "🕘", "🕙", "🕚"];
+
+/**
+ * Russian typography: a preposition, a conjunction or any short word never
+ * ends a line on its own, and a number never parts with what it counts.
+ */
+const GLUE =
+  /(^|[\s(«„"—-])((?:[а-яёa-z]{1,2}|из|от|до|для|при|над|под|про|без|что|как|это|или|чем|его|её|их|ещё|уже)\.?)[ ]+/gi;
+const nb = (text: string) =>
+  tight(
+    text
+      .replace(GLUE, "$1$2\u00A0")
+      .replace(GLUE, "$1$2\u00A0")
+      .replace(/(\d)[ ]+(?=[^\s])/g, "$1\u00A0")
+  );
+
+/**
+ * A sum is one word. Thousands are set with a thin space, which a browser may
+ * break across lines, so here it becomes a narrow one that cannot.
+ */
+const tight = (text: string) => text.replace(/\u2009/g, "\u202F");
 
 /** Money the way its currency is paid: whole roubles, dirhams with fils. */
 const fmt = (value: number, currency: string) =>
-  formatMoney(roundIn(value, currency), currency);
+  tight(formatMoney(roundIn(value, currency), currency));
 
 const n = (value: number) =>
   new Intl.NumberFormat("ru-RU").format(Math.round(value));
@@ -35,6 +63,10 @@ const dateLabel = (date: Date) =>
   new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(
     new Date(date)
   );
+
+/** Place names as they were parsed, with a capital letter of their own. */
+const capitalize = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
 
 function plural(count: number, one: string, few: string, many: string) {
   const mod10 = count % 10;
@@ -86,9 +118,7 @@ function Big({
 }) {
   const shown = useCountUp(value, active);
   // Roubles count up in whole roubles, dirhams in fils — the way each is paid
-  const text = currency
-    ? formatMoney(roundIn(shown, currency), currency)
-    : n(shown);
+  const text = currency ? fmt(shown, currency) : n(shown);
   // A long sum would otherwise wrap mid-number
   const size =
     text.length > 10 ? "xs" : text.length > 7 ? "sm" : "md";
@@ -123,6 +153,136 @@ function Avatar({ person, size = 40 }: { person: Person; size?: number }) {
     >
       {initial(person.name)}
     </span>
+  );
+}
+
+/**
+ * The opening reel: every dish of the year flying past with the face that
+ * ordered it, slow at first and then far too fast to read — three seconds in
+ * all. The covers are loaded before it starts, so nothing stutters.
+ */
+function Reel({ cards, active }: { cards: ReelCard[]; active: boolean }) {
+  const [index, setIndex] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [done, setDone] = useState(false);
+  const started = useRef(false);
+
+  // Each cover's moment, from slow to a blur, three seconds in total
+  const schedule = useMemo(() => {
+    const total = cards.length;
+    const weights = Array.from(
+      { length: total },
+      (_, i) => Math.pow(1 - i / total, 2.2) + 0.12
+    );
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let t = 0;
+    return weights.map((w) => (t += (w / sum) * 3000));
+  }, [cards.length]);
+
+  useEffect(() => {
+    let alive = true;
+    let left = cards.length;
+    // Start anyway if some photo is slow: a blank screen is worse
+    const timer = setTimeout(() => alive && setReady(true), 2500);
+    for (const card of cards) {
+      const img = new window.Image();
+      const tick = () => {
+        if (--left <= 0 && alive) {
+          clearTimeout(timer);
+          setReady(true);
+        }
+      };
+      img.onload = tick;
+      img.onerror = tick;
+      img.src = card.image;
+    }
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [cards]);
+
+  // Plays when the screen arrives, and again whenever you come back to it
+  useEffect(() => {
+    if (!active) {
+      started.current = false;
+      setIndex(0);
+      setRunning(false);
+      setDone(false);
+      return;
+    }
+    if (!ready || started.current) return;
+    started.current = true;
+
+    if (reduceMotion()) {
+      setIndex(cards.length - 1);
+      setDone(true);
+      return;
+    }
+
+    setRunning(true);
+    const from = performance.now();
+    const last = schedule[schedule.length - 1];
+    let raf = 0;
+    const tick = (now: number) => {
+      const elapsed = now - from;
+      let i = 0;
+      while (i < schedule.length - 1 && schedule[i] <= elapsed) i++;
+      setIndex(i);
+      if (elapsed < last) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        setRunning(false);
+        setDone(true);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [active, ready, cards.length, schedule]);
+
+  return (
+    <>
+      <div className="itg-reel" data-running={running}>
+        {cards.map((card, i) => (
+          <div
+            key={`${card.image}-${i}`}
+            className="itg-reel-card"
+            data-on={i === index}
+            style={{ ["--r" as string]: `${((i * 37) % 9) - 4}deg` }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="itg-reel-photo" src={card.image} alt="" />
+            <div className="itg-reel-face">
+              <Avatar person={card.person} size={28} />
+              {/* A first name is all there is time to read at this speed */}
+              <span className="itg-reel-name">
+                {card.person.name.split(" ")[0]}
+              </span>
+            </div>
+            <div className="itg-reel-dish">{card.dish}</div>
+          </div>
+        ))}
+      </div>
+      {!done && (
+        <div className="itg-reel-count tabular-nums">
+          {index + 1} / {cards.length}
+        </div>
+      )}
+      {done && (
+        <div className="itg-fade">
+          <div className="itg-note">
+            {nb("И это только те блюда, что попали в кадр.")}
+          </div>
+          <div className="itg-hint">
+            <span className="itg-chevron" aria-hidden>
+              ↓
+            </span>
+            листай
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -162,6 +322,32 @@ function Line({
   );
 }
 
+/** A fact with a symbol for it, the way the year actually felt. */
+function Fact({
+  icon,
+  value,
+  label,
+  children,
+}: {
+  icon: string;
+  value: React.ReactNode;
+  label: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="itg-fact">
+      <span className="itg-fact-icon" aria-hidden>
+        {icon}
+      </span>
+      <div className="itg-fact-body">
+        <span className="itg-fact-value">{value}</span>
+        <span className="itg-fact-label">{nb(label)}</span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** A ranked list that grows its bars when the screen arrives. */
 function Bars({
   rows,
@@ -178,11 +364,13 @@ function Bars({
   startDelay?: number;
 }) {
   const max = Math.max(...rows.map((r) => r.value), 1);
+  // A top ten has to fit the same screen a top five does
+  const dense = rows.length > 8;
   return (
-    <div className="w-full space-y-2.5 text-left">
+    <div className={`w-full text-left ${dense ? "space-y-1.5" : "space-y-2.5"}`}>
       {rows.map((row, i) => (
-        <Line key={row.key} delay={startDelay + i * 90}>
-          <div className="flex items-center gap-2.5 text-sm">
+        <Line key={row.key} delay={startDelay + i * 80}>
+          <div className={`flex items-center gap-2.5 ${dense ? "text-xs" : "text-sm"}`}>
             <span className="w-5 shrink-0 text-right opacity-60 tabular-nums">
               {i + 1}
             </span>
@@ -196,7 +384,7 @@ function Bars({
               className="itg-fill"
               style={{
                 width: active ? `${Math.max(4, (row.value / max) * 100)}%` : "0%",
-                transitionDelay: `${startDelay + i * 90}ms`,
+                transitionDelay: `${startDelay + i * 80}ms`,
               }}
             />
           </div>
@@ -214,7 +402,6 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
   const target = useRef(0);
 
   const main = facts.money[0];
-  const second = facts.money[1];
 
   // Each entry is one screen; a fact we have no data for simply never appears.
   const slides = useMemo(() => {
@@ -233,8 +420,9 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
           </Line>
           <Line delay={350}>
             <p className="itg-lead">
-              Год обедов в{"\u00A0"}цифрах: кто что ел, кто за{"\u00A0"}всех
-              платил и{"\u00A0"}сколько это стоило
+              {nb(
+                "Год обедов в цифрах: кто что ел, кто за всех платил и сколько это стоило"
+              )}
             </p>
           </Line>
           <Line delay={700} className="itg-hint">
@@ -247,27 +435,55 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
       ),
     });
 
+    // Every dish of the year, flying past with the face that ordered it
+    const reel = facts.reel.slice(0, 44);
+    if (reel.length >= 8) {
+      list.push({
+        tone: "reel",
+        render: (on) => (
+          <>
+            <Line delay={0}>
+              <div className="itg-kicker">год на тарелках</div>
+            </Line>
+            <Reel cards={reel} active={on} />
+          </>
+        ),
+      });
+    }
+
+    const everyNth = facts.days
+      ? Math.max(1, Math.round(facts.workdays / facts.days))
+      : 0;
     list.push({
-      tone: "orders",
+      tone: "days",
       render: (on) => (
         <>
           <Line delay={0}>
-            <p className="itg-lead">Мы собирались на{"\u00A0"}обед</p>
+            <p className="itg-lead">{nb("Мы ели вместе")}</p>
           </Line>
-          <Big value={facts.orders} active={on} />
+          <Big value={facts.days} active={on} />
           <Line delay={400}>
             <p className="itg-lead">
-              {plural(facts.orders, "раз", "раза", "раз")}
+              {plural(facts.days, "день", "дня", "дней")} в{"\u00A0"}году
             </p>
           </Line>
           <Line delay={700} className="itg-note">
-            Это {n(facts.days)} {plural(facts.days, "день", "дня", "дней")} в
-            {"\u00A0"}году, когда кто-то первым спросил «что берём?».
+            {nb(
+              everyNth > 1
+                ? `Примерно каждый ${ORDINALS[everyNth] ?? everyNth + "-й"} рабочий день — один заказ на всех.`
+                : "Почти каждый рабочий день — один заказ на всех."
+            )}
             {facts.longestStreak > 1 && (
               <>
                 {" "}
-                Самая длинная серия — {facts.longestStreak}{" "}
-                {plural(facts.longestStreak, "день", "дня", "дней")} подряд.
+                {nb(
+                  `Самая длинная серия — ${facts.longestStreak} ${plural(
+                    facts.longestStreak,
+                    "день",
+                    "дня",
+                    "дней"
+                  )} подряд.`
+                )}
               </>
             )}
           </Line>
@@ -285,39 +501,50 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
             </Line>
             {facts.busiestWeekday && (
               <Line delay={200}>
-                <div className="itg-fact">
-                  <span className="itg-fact-value">
-                    по {WEEKDAYS[facts.busiestWeekday.weekday]}
-                  </span>
-                  <span className="itg-fact-label">
-                    заказывали чаще всего — {facts.busiestWeekday.orders}{" "}
-                    {plural(facts.busiestWeekday.orders, "раз", "раза", "раз")}
-                  </span>
-                </div>
+                <Fact
+                  icon="📆"
+                  value={`по ${WEEKDAYS[facts.busiestWeekday.weekday]}`}
+                  label={`заказывали чаще всего — ${facts.busiestWeekday.orders} ${plural(
+                    facts.busiestWeekday.orders,
+                    "раз",
+                    "раза",
+                    "раз"
+                  )}`}
+                >
+                  <div className="itg-week" aria-hidden>
+                    {[1, 2, 3, 4, 5].map((day) => (
+                      <span
+                        key={day}
+                        data-on={day === facts.busiestWeekday!.weekday}
+                      >
+                        {WEEK_SHORT[day]}
+                      </span>
+                    ))}
+                  </div>
+                </Fact>
               </Line>
             )}
             {facts.busiestMonth && (
               <Line delay={400}>
-                <div className="itg-fact">
-                  <span className="itg-fact-value">
-                    {MONTHS[facts.busiestMonth.month]}
-                  </span>
-                  <span className="itg-fact-label">
-                    самый голодный месяц — {facts.busiestMonth.orders}{" "}
-                    {plural(facts.busiestMonth.orders, "заказ", "заказа", "заказов")}
-                  </span>
-                </div>
+                <Fact
+                  icon={MONTH_ICONS[facts.busiestMonth.month]}
+                  value={MONTHS[facts.busiestMonth.month]}
+                  label={`самый голодный месяц — ${facts.busiestMonth.orders} ${plural(
+                    facts.busiestMonth.orders,
+                    "заказ",
+                    "заказа",
+                    "заказов"
+                  )}`}
+                />
               </Line>
             )}
             {facts.favouriteTime && (
               <Line delay={600}>
-                <div className="itg-fact">
-                  <span className="itg-fact-value">{facts.favouriteTime}</span>
-                  <span className="itg-fact-label">
-                    любимое время дедлайна: до{"\u00A0"}этой минуты все успевали
-                    выбрать
-                  </span>
-                </div>
+                <Fact
+                  icon={CLOCKS[Number(facts.favouriteTime.slice(0, 2)) % 12]}
+                  value={facts.favouriteTime}
+                  label="любимое время дедлайна: до этой минуты все успевали выбрать"
+                />
               </Line>
             )}
           </>
@@ -333,14 +560,27 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
             <p className="itg-lead">Съедено блюд</p>
           </Line>
           <Big value={facts.dishes} active={on} />
-          <Line delay={500} className="itg-note">
-            {n(facts.uniqueDishes)} разных названий из{"\u00A0"}меню{" "}
-            {n(facts.restaurants)}{" "}
-            {plural(facts.restaurants, "ресторана", "ресторанов", "ресторанов")}.
-            В{"\u00A0"}среднем{" "}
-            {(facts.dishes / Math.max(1, facts.orders)).toFixed(1).replace(".", ",")}{" "}
-            блюда на
-            {"\u00A0"}заказ.
+          <Line delay={500}>
+            <div className="itg-summary" data-cols="3">
+              <div>
+                <b>{n(facts.uniqueDishes)}</b>
+                <span>позиций меню</span>
+              </div>
+              <div>
+                <b>{n(facts.restaurants)}</b>
+                <span>
+                  {plural(facts.restaurants, "ресторан", "ресторана", "ресторанов")}
+                </span>
+              </div>
+              <div>
+                <b>
+                  {(facts.dishes / Math.max(1, facts.orders))
+                    .toFixed(1)
+                    .replace(".", ",")}
+                </b>
+                <span>блюда на заказ</span>
+              </div>
+            </div>
           </Line>
         </>
       ),
@@ -355,14 +595,25 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
             <Line delay={0}>
               <p className="itg-lead">Блюдо года</p>
             </Line>
-            <Line delay={200}>
+            {dish.image && (
+              <Line delay={150}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="itg-dish-photo" src={dish.image} alt={dish.name} />
+              </Line>
+            )}
+            <Line delay={250}>
               <div className="itg-headline">{dish.name}</div>
             </Line>
             <Big value={dish.count} active={on} suffix=" раз" />
             <Line delay={600} className="itg-note">
-              Его брали {dish.fans}{" "}
-              {plural(dish.fans, "человек", "человека", "человек")} — столько
-              раз подряд не{"\u00A0"}ошибаются.
+              {nb(
+                `Его брали ${dish.fans} ${plural(
+                  dish.fans,
+                  "человек",
+                  "человека",
+                  "человек"
+                )} — столько раз подряд не ошибаются.`
+              )}
             </Line>
           </>
         ),
@@ -375,12 +626,12 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
         render: (on) => (
           <>
             <Line delay={0}>
-              <p className="itg-lead">Что мы ели весь год</p>
+              <p className="itg-lead">{nb("Что мы ели весь год")}</p>
             </Line>
-            <div className="mt-6 w-full">
+            <div className="mt-5 w-full">
               <Bars
                 active={on}
-                rows={facts.topDishes.slice(0, 8).map((d) => ({
+                rows={facts.topDishes.slice(0, 10).map((d) => ({
                   key: d.name,
                   label: d.name,
                   value: d.count,
@@ -400,7 +651,7 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
         render: (on) => (
           <>
             <Line delay={0}>
-              <p className="itg-lead">Самое дорогое блюдо года</p>
+              <p className="itg-lead">{nb("Самое дорогое блюдо года")}</p>
             </Line>
             <Line delay={200}>
               <div className="itg-headline">{d.name}</div>
@@ -409,8 +660,9 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
             <Line delay={600} className="itg-note itg-person">
               <Avatar person={d.person} size={36} />
               <span>
-                в{"\u00A0"}корзине у{"\u00A0"}<b>{d.person.name}</b> — и
-                {"\u00A0"}никто не{"\u00A0"}спорил
+                <b>{d.person.name}</b>
+                <br />
+                {dateLabel(d.date)}
               </span>
             </Line>
           </>
@@ -424,14 +676,17 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
         render: (on) => (
           <>
             <Line delay={0}>
-              <p className="itg-lead">Куда мы возвращались</p>
+              <p className="itg-lead">Топ мест</p>
             </Line>
-            <div className="mt-6 w-full">
+            <Line delay={150} className="itg-note">
+              {nb("Куда мы возвращались чаще всего")}
+            </Line>
+            <div className="mt-4 w-full">
               <Bars
                 active={on}
                 rows={facts.topPlaces.map((p) => ({
                   key: p.name,
-                  label: p.name,
+                  label: capitalize(p.name),
                   value: p.orders,
                   caption: `${p.orders}`,
                 }))}
@@ -452,17 +707,14 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
             </Line>
             <Big value={main.food} active={on} currency={main.currency} />
             <Line delay={500} className="itg-note">
-              За {main.orders}{" "}
-              {plural(main.orders, "заказ", "заказа", "заказов")}
-              {second && (
-                <>
-                  {" "}
-                  — и{"\u00A0"}ещё{" "}
-                  {fmt(second.food, second.currency)} в{"\u00A0"}другой
-                  валюте
-                </>
+              {nb(
+                `Столько стоила еда за ${main.orders} ${plural(
+                  main.orders,
+                  "заказ",
+                  "заказа",
+                  "заказов"
+                )} — без доставки и сборов.`
               )}
-              .
             </Line>
           </>
         ),
@@ -473,43 +725,67 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
         render: (on) => (
           <>
             <Line delay={0}>
-              <p className="itg-lead">Доставка и{"\u00A0"}сборы</p>
+              <p className="itg-lead">{nb("Дань монополисту")}</p>
             </Line>
             <Big value={main.extras} active={on} currency={main.currency} />
             <Line delay={500} className="itg-note">
-              Столько мы отдали за{"\u00A0"}то, чтобы не{"\u00A0"}выходить из
-              {"\u00A0"}офиса. Это{" "}
-              {Math.round((main.extras / Math.max(1, main.food)) * 100)}% сверху
-              к{"\u00A0"}еде
-              {main.saved > 0 && (
-                <>
-                  , зато скидки отыграли{" "}
-                  {fmt(main.saved, main.currency)}
-                </>
+              {nb(
+                `Доставка и сборы — столько мы отдали за то, чтобы не выходить из офиса. Это ${Math.round(
+                  (main.extras / Math.max(1, main.food)) * 100
+                )}% сверху к еде${
+                  main.saved > 0
+                    ? `, зато скидки отыграли ${fmt(main.saved, main.currency)}`
+                    : ""
+                }.`
               )}
-              .
             </Line>
           </>
         ),
       });
 
-      if (main.biggestBill) {
+      if (facts.thrifty) {
+        const thrifty = facts.thrifty;
         const bill = main.biggestBill;
         list.push({
-          tone: "bill",
+          tone: "thrifty",
           render: (on) => (
             <>
               <Line delay={0}>
-                <p className="itg-lead">Средний чек на{"\u00A0"}человека</p>
+                <p className="itg-lead">{nb("Самый финансово грамотный")}</p>
               </Line>
-              <Big value={main.avgBill} active={on} currency={main.currency} />
-              <Line delay={500} className="itg-note itg-person">
-                <Avatar person={bill.person} size={36} />
-                <span>
-                  рекорд дня — <b>{bill.person.name}</b>,{" "}
-                  {fmt(bill.amount, main.currency)} за{"\u00A0"}один
-                  обед {dateLabel(bill.date)}
-                </span>
+              <Line delay={200}>
+                <div className="itg-portrait">
+                  <Avatar person={thrifty} size={88} />
+                </div>
+              </Line>
+              <Line delay={350}>
+                <div className="itg-headline">{thrifty.name}</div>
+              </Line>
+              <Big
+                value={thrifty.perOrder}
+                active={on}
+                currency={thrifty.currency}
+              />
+              <Line delay={700} className="itg-note">
+                {nb(
+                  `В среднем за обед — меньше всех, и так ${thrifty.orders} ${plural(
+                    thrifty.orders,
+                    "раз",
+                    "раза",
+                    "раз"
+                  )}.`
+                )}
+                {bill && (
+                  <>
+                    {" "}
+                    {nb(
+                      `Рекорд в другую сторону — ${fmt(
+                        bill.amount,
+                        main.currency
+                      )} за один обед ${dateLabel(bill.date)}.`
+                    )}
+                  </>
+                )}
               </Line>
             </>
           ),
@@ -523,7 +799,7 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
         render: (on) => (
           <>
             <Line delay={0}>
-              <p className="itg-lead">Кто сколько наел</p>
+              <p className="itg-lead">{nb("Кто сколько наел")}</p>
             </Line>
             <div className="mt-6 w-full">
               <Bars
@@ -565,9 +841,14 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
             </Line>
             <Big value={feeder.orders} active={on} />
             <Line delay={700} className="itg-note">
-              Столько {plural(feeder.orders, "раз", "раза", "раз")} заказ был
-              оформлен и{"\u00A0"}оплачен за{"\u00A0"}всех — остальные
-              переводили потом.
+              {nb(
+                `Столько ${plural(
+                  feeder.orders,
+                  "раз",
+                  "раза",
+                  "раз"
+                )} заказ был оформлен и оплачен за всех — остальные переводили потом.`
+              )}
             </Line>
           </>
         ),
@@ -655,7 +936,7 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
         render: (on) => (
           <>
             <Line delay={0}>
-              <p className="itg-lead">Обеденная пара года</p>
+              <p className="itg-lead">{nb("Обеденная пара года")}</p>
             </Line>
             <Line delay={250}>
               <div className="itg-portrait itg-duo">
@@ -689,11 +970,21 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
             </Line>
             <Big value={dubai.dirhams} active={on} currency="AED" />
             <Line delay={550} className="itg-note">
-              С {dateLabel(dubai.since)} обеды считаются ещё и{"\u00A0"}в
-              {"\u00A0"}дирхамах: {dubai.orders}{" "}
-              {plural(dubai.orders, "заказ", "заказа", "заказов")} и{" "}
-              {dubai.dishes} {plural(dubai.dishes, "блюдо", "блюда", "блюд")} из
-              {"\u00A0"}Deliveroo и{"\u00A0"}Talabat.
+              {nb(
+                `С ${dateLabel(
+                  dubai.since
+                )} обеды считаются ещё и в дирхамах: ${dubai.orders} ${plural(
+                  dubai.orders,
+                  "заказ",
+                  "заказа",
+                  "заказов"
+                )} и ${dubai.dishes} ${plural(
+                  dubai.dishes,
+                  "блюдо",
+                  "блюда",
+                  "блюд"
+                )} из Deliveroo и Talabat.`
+              )}
             </Line>
           </>
         ),
@@ -709,9 +1000,9 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
           </Line>
           <Line delay={250}>
             <p className="itg-lead">
-              {n(facts.orders)}{" "}
+              {n(facts.orders)}{"\u00A0"}
               {plural(facts.orders, "обед", "обеда", "обедов")} на{"\u00A0"}
-              {facts.people}{" "}
+              {facts.people}{"\u00A0"}
               {plural(facts.people, "человек", "человека", "человек")}
             </p>
           </Line>
@@ -738,17 +1029,14 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
             </div>
           </Line>
           <Line delay={700} className="itg-actions">
-            <Link href="/history" className="itg-button">
-              Вся история заказов
-            </Link>
             <button
               type="button"
-              className="itg-button itg-button-ghost"
+              className="itg-button"
               onClick={() =>
                 scroller.current?.scrollTo({ top: 0, behavior: "smooth" })
               }
             >
-              Посмотреть ещё раз
+              {nb("Посмотреть ещё раз")}
             </button>
           </Line>
         </>
@@ -756,7 +1044,7 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
     });
 
     return list;
-  }, [facts, main, second]);
+  }, [facts, main]);
 
   // --- Which screen is on, and how to move between them ---
   useEffect(() => {

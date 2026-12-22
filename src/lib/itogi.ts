@@ -30,6 +30,8 @@ export interface YearSession {
     options: string | null;
     user: YearUser;
   }>;
+  /** The cached menu of this order, for the dish photos */
+  menuItems: Array<{ name: string; imageUrl: string | null }>;
   participants: Array<{ userId: bigint; readyAt: Date }>;
   payments: Array<{ userId: bigint; createdAt: Date }>;
   reminders: Array<{
@@ -90,6 +92,13 @@ export interface Nomination {
   metric: number;
 }
 
+/** One cover of the opening reel: a dish photo with the face that ordered it. */
+export interface ReelCard {
+  image: string;
+  dish: string;
+  person: Person;
+}
+
 export interface WrappedFacts {
   year: number;
   orders: number;
@@ -97,6 +106,10 @@ export interface WrappedFacts {
   people: number;
   restaurants: number;
   days: number;
+  /** Working days (Mon-Fri) between the first and the last order of the year */
+  workdays: number;
+  /** Dish photos with the faces that ordered them, shuffled */
+  reel: ReelCard[];
   firstOrder: { date: Date; place: string | null } | null;
   lastOrder: { date: Date; place: string | null } | null;
   busiestMonth: { month: number; orders: number } | null;
@@ -107,8 +120,21 @@ export interface WrappedFacts {
   topDishes: Array<{ name: string; count: number }>;
   topPlaces: Array<{ name: string; orders: number }>;
   uniqueDishes: number;
-  priciestDish: { name: string; price: number; currency: string; person: Person } | null;
-  dishOfTheYear: { name: string; count: number; fans: number } | null;
+  priciestDish: {
+    name: string;
+    price: number;
+    currency: string;
+    person: Person;
+    date: Date;
+  } | null;
+  dishOfTheYear: {
+    name: string;
+    count: number;
+    fans: number;
+    image: string | null;
+  } | null;
+  /** Ate with everyone, spent the least per lunch */
+  thrifty: (Person & { perOrder: number; orders: number; currency: string }) | null;
   topEaters: Array<Person & { spent: number; dishes: number; orders: number }>;
   feeder: (Person & { orders: number }) | null;
   /** One award each, so the same person does not sweep the board */
@@ -148,6 +174,16 @@ function placeLabel(session: {
   return null;
 }
 
+/** A different order every visit, so the reel never looks the same twice. */
+function shuffle<T>(rows: T[]): T[] {
+  const out = [...rows];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 function top<T>(rows: T[], by: (row: T) => number): T | null {
   let best: T | null = null;
   for (const row of rows) if (!best || by(row) > by(best)) best = row;
@@ -169,6 +205,7 @@ export function buildWrapped(
 
   type Eater = Person & {
     spentByCurrency: Map<string, number>;
+    ordersByCurrency: Map<string, Set<string>>;
     dishes: number;
     orders: Set<string>;
     unique: Set<string>;
@@ -204,12 +241,23 @@ export function buildWrapped(
 
   let dishes = 0;
   let priciest: WrappedFacts["priciestDish"] = null;
+  const reel: ReelCard[] = [];
+  const seenCovers = new Set<string>();
+  /** dish name -> a photo of it, from whichever menu cached one */
+  const dishPhotos = new Map<string, string>();
 
   for (const session of sessions) {
     const currency = session.currency || "RUB";
     const place = placeLabel(session);
     const when = localDate(session.createdAt, currency);
     const discountMult = 1 - (session.discountPercent || 0) / 100;
+    const photos = new Map<string, string>();
+    for (const m of session.menuItems ?? []) {
+      if (m.imageUrl) {
+        photos.set(m.name, m.imageUrl);
+        if (!dishPhotos.has(m.name)) dishPhotos.set(m.name, m.imageUrl);
+      }
+    }
 
     if (place) placeOrders.set(place, (placeOrders.get(place) || 0) + 1);
     monthOrders.set(when.getUTCMonth(), (monthOrders.get(when.getUTCMonth()) || 0) + 1);
@@ -256,7 +304,23 @@ export function buildWrapped(
       fans.add(person.id);
 
       if (!priciest || price > priciest.price) {
-        priciest = { name: item.dishName, price, currency, person };
+        priciest = {
+          name: item.dishName,
+          price,
+          currency,
+          person,
+          date: session.createdAt,
+        };
+      }
+
+      // One cover per dish-and-face, so the reel never repeats itself
+      const photo = photos.get(item.dishName);
+      if (photo) {
+        const key = `${person.id}:${photo}`;
+        if (!seenCovers.has(key)) {
+          seenCovers.add(key);
+          reel.push({ image: photo, dish: item.dishName, person });
+        }
       }
 
       let eater = eaters.get(person.id);
@@ -264,6 +328,7 @@ export function buildWrapped(
         eater = {
           ...person,
           spentByCurrency: new Map(),
+          ordersByCurrency: new Map(),
           dishes: 0,
           orders: new Set(),
           unique: new Set(),
@@ -277,6 +342,9 @@ export function buildWrapped(
         currency,
         (eater.spentByCurrency.get(currency) || 0) + spent
       );
+      let inCurrency = eater.ordersByCurrency.get(currency);
+      if (!inCurrency) eater.ordersByCurrency.set(currency, (inCurrency = new Set()));
+      inCurrency.add(session.id);
 
       const row = spentHere.get(person.id) ?? { person, amount: 0 };
       row.amount += spent;
@@ -386,6 +454,18 @@ export function buildWrapped(
     .sort((a, b) => b.spent - a.spent)
     .slice(0, 8);
 
+  // Ate with everyone yet spent the least per lunch. Needs enough lunches to
+  // be a habit rather than one cheap visit, and only counts the main currency.
+  const regular = Math.max(3, Math.round(sessions.length * 0.15));
+  const thriftyRow = eaterRows
+    .map((e) => {
+      const spent = e.spentByCurrency.get(mainCurrency) ?? 0;
+      const orders = e.ordersByCurrency.get(mainCurrency)?.size ?? 0;
+      return { person: e as Person, spent, orders, perOrder: spent / (orders || 1) };
+    })
+    .filter((r) => r.orders >= regular && r.spent > 0)
+    .sort((a, b) => a.perOrder - b.perOrder)[0];
+
   const feederRow = top([...paidFor.values()], (r) => r.orders);
   const duoRow = top([...pairs.values()], (p) => p.orders);
 
@@ -443,6 +523,16 @@ export function buildWrapped(
     if (run > streak) streak = run;
   }
 
+  let workdays = 0;
+  if (sortedDays.length) {
+    const from = new Date(sortedDays[0] + "T00:00:00Z").getTime();
+    const till = new Date(sortedDays[sortedDays.length - 1] + "T00:00:00Z").getTime();
+    for (let t = from; t <= till; t += 86400000) {
+      const day = new Date(t).getUTCDay();
+      if (day >= 1 && day <= 5) workdays++;
+    }
+  }
+
   const sortedByDate = [...sessions].sort(
     (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
   );
@@ -466,6 +556,8 @@ export function buildWrapped(
     people: everyone.size,
     restaurants: placeOrders.size,
     days: dayKeys.size,
+    workdays,
+    reel: shuffle(reel),
     firstOrder: first
       ? { date: first.createdAt, place: placeLabel(first) }
       : null,
@@ -500,10 +592,19 @@ export function buildWrapped(
           name: dish.name,
           count: dish.count,
           fans: dishFans.get(dish.name)?.size ?? 0,
+          image: dishPhotos.get(dish.name) ?? null,
         }
       : null,
     topEaters,
     feeder: feederRow ? { ...feederRow.person, orders: feederRow.orders } : null,
+    thrifty: thriftyRow
+      ? {
+          ...thriftyRow.person,
+          perOrder: thriftyRow.perOrder,
+          orders: thriftyRow.orders,
+          currency: mainCurrency,
+        }
+      : null,
     nominations,
     duo: duoRow,
     dubai: dubaiFirst

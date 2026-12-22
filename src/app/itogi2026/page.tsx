@@ -41,6 +41,11 @@ export default async function ItogiPage() {
           },
         },
       },
+      // Only what the opening reel needs: the dish photos of this order
+      menuItems: {
+        where: { imageUrl: { not: null } },
+        select: { name: true, imageUrl: true },
+      },
       participants: { select: { userId: true, readyAt: true } },
       payments: { select: { userId: true, createdAt: true } },
       reminders: {
