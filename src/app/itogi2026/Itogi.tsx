@@ -557,6 +557,58 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
       });
     }
 
+    if (facts.choosing) {
+      const { slowest, fastest } = facts.choosing;
+      list.push({
+        tone: "choosing",
+        render: () => (
+          <>
+            <Line delay={0}>
+              <p className="itg-lead">{nb("Как мы выбираем")}</p>
+            </Line>
+            <Line delay={200}>
+              <Fact
+                icon="🐢"
+                value={`${slowest.minutes} ${plural(
+                  slowest.minutes,
+                  "минута",
+                  "минуты",
+                  "минут"
+                )}`}
+                label={`самый долгий выбор — ${dateLabel(slowest.date)}${
+                  slowest.place ? `, ${capitalize(slowest.place)}` : ""
+                }, ${slowest.people} ${plural(
+                  slowest.people,
+                  "человек",
+                  "человека",
+                  "человек"
+                )}`}
+              />
+            </Line>
+            <Line delay={450}>
+              <Fact
+                icon="⚡"
+                value={`${fastest.minutes} ${plural(
+                  fastest.minutes,
+                  "минута",
+                  "минуты",
+                  "минут"
+                )}`}
+                label={`а быстрее всего собрались ${dateLabel(fastest.date)}${
+                  fastest.place ? `, ${capitalize(fastest.place)}` : ""
+                }`}
+              />
+            </Line>
+            <Line delay={700} className="itg-note">
+              {nb(
+                "От «что берём?» до последнего «я готов» — так долго все решали, что заказать."
+              )}
+            </Line>
+          </>
+        ),
+      });
+    }
+
     list.push({
       tone: "dishes",
       render: (on) => (
@@ -748,6 +800,35 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
         ),
       });
 
+      if (facts.inflation) {
+        const inf = facts.inflation;
+        const up = inf.percent >= 0;
+        list.push({
+          tone: "inflation",
+          render: (on) => (
+            <>
+              <Line delay={0}>
+                <p className="itg-lead">
+                  {nb(up ? "Обед подорожал на" : "Обед подешевел на")}
+                </p>
+              </Line>
+              <Big value={Math.abs(inf.percent)} active={on} suffix="%" />
+              <Line delay={500} className="itg-note">
+                {nb(
+                  `Средний чек первых ${inf.sample} заказов года — ${fmt(
+                    inf.first,
+                    inf.currency
+                  )}, последних ${inf.sample} — ${fmt(
+                    inf.last,
+                    inf.currency
+                  )}. С ${dateLabel(inf.fromDate)} по ${dateLabel(inf.toDate)}.`
+                )}
+              </Line>
+            </>
+          ),
+        });
+      }
+
       if (facts.thrifty) {
         const thrifty = facts.thrifty;
         const bill = main.biggestBill;
@@ -822,6 +903,52 @@ export default function Itogi({ facts }: { facts: WrappedFacts }) {
                 }))}
               />
             </div>
+          </>
+        ),
+      });
+    }
+
+    if (facts.crowd) {
+      const crowd = facts.crowd;
+      list.push({
+        tone: "crowd",
+        render: (on) => (
+          <>
+            <Line delay={0}>
+              <p className="itg-lead">{nb("Самый дружный обед")}</p>
+            </Line>
+            <Big
+              value={crowd.people.length}
+              active={on}
+              suffix={`\u00A0${plural(
+                crowd.people.length,
+                "человек",
+                "человека",
+                "человек"
+              )}`}
+            />
+            <Line delay={400}>
+              <div className="itg-crowd">
+                {crowd.people.map((person) => (
+                  <figure key={person.id}>
+                    <Avatar person={person} size={44} />
+                    <figcaption>{firstName(person.name)}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </Line>
+            <Line delay={700} className="itg-note">
+              {nb(
+                `${dateLabel(crowd.date)}${
+                  crowd.place ? `, ${capitalize(crowd.place)}` : ""
+                } — ${crowd.dishes} ${plural(
+                  crowd.dishes,
+                  "блюдо",
+                  "блюда",
+                  "блюд"
+                )} в одной корзине.`
+              )}
+            </Line>
           </>
         ),
       });

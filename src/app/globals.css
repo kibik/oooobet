@@ -275,6 +275,9 @@
 .itg-tone-reel    { --itg-a: rgba(124, 58, 237, 0.55); --itg-b: rgba(245, 158, 11, 0.40); }
 .itg-tone-days    { --itg-a: rgba(59, 130, 246, 0.50); --itg-b: rgba(6, 182, 212, 0.40); }
 .itg-tone-thrifty { --itg-a: rgba(16, 185, 129, 0.45); --itg-b: rgba(59, 130, 246, 0.40); }
+.itg-tone-choosing { --itg-a: rgba(6, 182, 212, 0.45);  --itg-b: rgba(236, 72, 153, 0.35); }
+.itg-tone-inflation { --itg-a: rgba(239, 68, 68, 0.42); --itg-b: rgba(245, 158, 11, 0.40); }
+.itg-tone-crowd   { --itg-a: rgba(124, 58, 237, 0.50); --itg-b: rgba(16, 185, 129, 0.35); }
 .itg-tone-rhythm  { --itg-a: rgba(6, 182, 212, 0.45);  --itg-b: rgba(124, 58, 237, 0.40); }
 .itg-tone-dishes  { --itg-a: rgba(236, 72, 153, 0.45); --itg-b: rgba(124, 58, 237, 0.45); }
 .itg-tone-dish    { --itg-a: rgba(245, 158, 11, 0.45); --itg-b: rgba(236, 72, 153, 0.40); }
@@ -568,6 +571,30 @@
 @keyframes itg-fade {
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
+}
+
+/* Everyone who was at one lunch, faces and all */
+.itg-crowd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7rem 0.5rem;
+  margin-top: 1rem;
+}
+.itg-crowd figure {
+  width: 3.9rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+.itg-crowd figcaption {
+  font-size: 0.68rem;
+  opacity: 0.85;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The dish of the year, as it looked in the menu */

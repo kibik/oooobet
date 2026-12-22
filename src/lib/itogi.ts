@@ -92,6 +92,14 @@ export interface Nomination {
   metric: number;
 }
 
+/** One order, measured from "what are we taking?" to the last "I'm done". */
+export interface ChoiceRun {
+  minutes: number;
+  date: Date;
+  place: string | null;
+  people: number;
+}
+
 /** One cover of the opening reel: a dish photo with the face that ordered it. */
 export interface ReelCard {
   image: string;
@@ -135,6 +143,28 @@ export interface WrappedFacts {
   } | null;
   /** Ate with everyone, spent the least per lunch */
   thrifty: (Person & { perOrder: number; orders: number; currency: string }) | null;
+  /** What a lunch cost at the start of the year against the end of it */
+  inflation: {
+    currency: string;
+    sample: number;
+    first: number;
+    last: number;
+    percent: number;
+    fromDate: Date;
+    toDate: Date;
+  } | null;
+  /** How long it took everyone to choose, at its worst and at its best */
+  choosing: {
+    slowest: ChoiceRun;
+    fastest: ChoiceRun;
+  } | null;
+  /** The lunch the most people sat down to */
+  crowd: {
+    people: Person[];
+    date: Date;
+    place: string | null;
+    dishes: number;
+  } | null;
   topEaters: Array<Person & { spent: number; dishes: number; orders: number }>;
   feeder: (Person & { orders: number }) | null;
   /** One award each, so the same person does not sweep the board */
@@ -236,12 +266,16 @@ export function buildWrapped(
         place: string | null;
         people: number;
       }>;
+      /** This order's bill per head, kept in the order the year happened */
+      perHead: Array<{ amount: number; date: Date }>;
     }
   >();
 
   let dishes = 0;
   let priciest: WrappedFacts["priciestDish"] = null;
   const reel: ReelCard[] = [];
+  const choiceRuns: ChoiceRun[] = [];
+  let crowd: WrappedFacts["crowd"] = null;
   const seenCovers = new Set<string>();
   /** dish name -> a photo of it, from whichever menu cached one */
   const dishPhotos = new Map<string, string>();
@@ -274,7 +308,15 @@ export function buildWrapped(
 
     let bucket = byCurrency.get(currency);
     if (!bucket) {
-      bucket = { food: 0, extras: 0, orders: 0, saved: 0, bills: [], orderTotals: [] };
+      bucket = {
+        food: 0,
+        extras: 0,
+        orders: 0,
+        saved: 0,
+        bills: [],
+        orderTotals: [],
+        perHead: [],
+      };
       byCurrency.set(currency, bucket);
     }
     bucket.orders++;
@@ -372,6 +414,20 @@ export function buildWrapped(
         place,
         people: heads,
       });
+      bucket.perHead.push({
+        amount: orderTotal / heads,
+        date: session.createdAt,
+      });
+    }
+
+    // The lunch the most people sat down to
+    if (!crowd || heads > crowd.people.length) {
+      crowd = {
+        people: [...spentHere.values()].map((row) => row.person),
+        date: session.createdAt,
+        place,
+        dishes: session.items.length,
+      };
     }
 
     // Who ate together
@@ -386,6 +442,24 @@ export function buildWrapped(
         };
         pair.orders++;
         pairs.set(key, pair);
+      }
+    }
+
+    // How long this order took to put together: from "what are we taking?"
+    // to the last person saying they were done. Three heads at least, or a
+    // lunch for two would take every record.
+    if (session.participants.length >= 3) {
+      const lastReady = Math.max(
+        ...session.participants.map((p) => p.readyAt.getTime())
+      );
+      const minutes = (lastReady - session.createdAt.getTime()) / 60000;
+      if (minutes > 0 && minutes < 360) {
+        choiceRuns.push({
+          minutes: Math.round(minutes),
+          date: session.createdAt,
+          place,
+          people: session.participants.length,
+        });
       }
     }
 
@@ -421,6 +495,36 @@ export function buildWrapped(
         }
       }
     }
+  }
+
+  // --- What a lunch cost then against now ---
+  // The first five orders of the year against the last five, in the currency
+  // most of them were paid in. Five, because a single cheap Tuesday would
+  // otherwise pass for a trend.
+  const SAMPLE = 5;
+  const mainBucket = [...byCurrency.entries()].sort(
+    (a, b) => b[1].orders - a[1].orders
+  )[0];
+  let inflation: WrappedFacts["inflation"] = null;
+  if (mainBucket && mainBucket[1].perHead.length >= SAMPLE * 2) {
+    const rows = [...mainBucket[1].perHead].sort(
+      (a, b) => a.date.getTime() - b.date.getTime()
+    );
+    const mean = (xs: typeof rows) =>
+      xs.reduce((sum, x) => sum + x.amount, 0) / xs.length;
+    const head = rows.slice(0, SAMPLE);
+    const tail = rows.slice(-SAMPLE);
+    const first = mean(head);
+    const last = mean(tail);
+    inflation = {
+      currency: mainBucket[0],
+      sample: SAMPLE,
+      first,
+      last,
+      percent: first > 0 ? ((last - first) / first) * 100 : 0,
+      fromDate: head[0].date,
+      toDate: tail[tail.length - 1].date,
+    };
   }
 
   // --- Money, per currency, biggest first ---
@@ -597,6 +701,14 @@ export function buildWrapped(
       : null,
     topEaters,
     feeder: feederRow ? { ...feederRow.person, orders: feederRow.orders } : null,
+    inflation,
+    choosing: choiceRuns.length
+      ? {
+          slowest: choiceRuns.reduce((a, b) => (b.minutes > a.minutes ? b : a)),
+          fastest: choiceRuns.reduce((a, b) => (b.minutes < a.minutes ? b : a)),
+        }
+      : null,
+    crowd: crowd && crowd.people.length > 1 ? crowd : null,
     thrifty: thriftyRow
       ? {
           ...thriftyRow.person,
